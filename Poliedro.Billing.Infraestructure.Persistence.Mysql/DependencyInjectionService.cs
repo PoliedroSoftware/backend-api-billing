@@ -31,6 +31,7 @@ using Poliedro.Billing.Infraestructure.Persistence.Mysql.PdfInvoice.DomainPdfInv
 
 using Poliedro.Billing.Infraestructure.Persistence.Mysql.Server.DomainService.Impl;
 using Poliedro.Billing.Infraestructure.Persistence.Mysql.EmissionFailures;
+using Poliedro.Billing.Infraestructure.Persistence.Mysql.BillingEmissions;
 
 
 
@@ -45,6 +46,7 @@ public static class DependencyInjectionService
             options => options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)
         ));
         services.AddScoped<IEmissionFailureRepository, EmissionFailureRepository>();
+        services.AddScoped<IBillingEmissionRepository, BillingEmissionRepository>();
         
         // Client services - specialized implementations
         services.AddScoped<IClientExistsService, ClientExistsService>();

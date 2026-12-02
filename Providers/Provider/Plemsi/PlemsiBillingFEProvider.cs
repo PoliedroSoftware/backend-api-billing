@@ -143,11 +143,17 @@ namespace Poliedro.Billing.Infraestructure.External.Provider.Provider.Plemsi
 
                     var dto = _mapper.Map<SenderRequestFEDTO>(document);
 
-                    billingResultItems.Add(await _sender.SendAsync(
+                    var item = await _sender.SendAsync(
                         dto,
                         dianResolutionEntity,
                         companyProviderEntity,
-                        cancellationToken));
+                        cancellationToken);
+
+                    billingResultItems.Add(item with
+                    {
+                        PosNumber = billing.Number,
+                        Consecutive = consecutive.Number.ToString()
+                    });
                 }
 
                 // ===== PASO 3: NORMALIZAR y RETORNAR =====
@@ -168,6 +174,7 @@ namespace Poliedro.Billing.Infraestructure.External.Provider.Provider.Plemsi
         private static BillingResultItem Failure(string? invoiceNumber, string? message) => new()
         {
             InvoiceNumber = invoiceNumber,
+            PosNumber = invoiceNumber,
             Success = false,
             Message = string.IsNullOrWhiteSpace(message) ? "Error desconocido" : message
         };

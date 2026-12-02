@@ -102,6 +102,10 @@ public class ConsecutiveNumberingTests
         Assert.Equal(101, sent.number);
         Assert.Equal("3703", sent.head_note);
         Assert.Equal("3703", sent.foot_note);
+
+        var emitted = Assert.Single(result.Results);
+        Assert.Equal("3703", emitted.PosNumber);
+        Assert.Equal("101", emitted.Consecutive);
     }
 
     [Fact]

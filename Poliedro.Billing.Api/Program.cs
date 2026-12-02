@@ -145,6 +145,30 @@ await using (var schemaScope = app.Services.CreateAsyncScope())
             INDEX ix_billing_emission_failure_company_date (company_id, failed_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """);
+
+    await database.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS billing_emission (
+            id BIGINT NOT NULL AUTO_INCREMENT,
+            company_id INT NOT NULL,
+            company_provider_id INT NOT NULL,
+            provider_id INT NOT NULL,
+            resolution_id INT NOT NULL,
+            document_type VARCHAR(20) NOT NULL,
+            prefix VARCHAR(30) NOT NULL,
+            pos_number VARCHAR(100) NOT NULL,
+            consecutive VARCHAR(50) NULL,
+            document_key VARCHAR(200) NULL,
+            qr_code TEXT NULL,
+            success TINYINT(1) NOT NULL,
+            message VARCHAR(2000) NULL,
+            provider_code INT NULL,
+            raw_response MEDIUMTEXT NULL,
+            emitted_at DATETIME(6) NOT NULL,
+            PRIMARY KEY (id),
+            INDEX ix_billing_emission_company_date (company_id, emitted_at),
+            INDEX ix_billing_emission_resolution_consecutive (resolution_id, consecutive)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """);
 }
 
 // Observability: Prometheus HTTP metrics middleware

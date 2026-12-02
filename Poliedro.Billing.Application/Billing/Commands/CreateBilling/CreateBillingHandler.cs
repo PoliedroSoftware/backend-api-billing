@@ -1,11 +1,13 @@
 ﻿using AutoMapper;
 using MediatR;
 using Microsoft.Extensions.Logging;
+using Poliedro.Billing.Application.Billing.Ports;
 using Poliedro.Billing.Application.Billing.Ports.Providers;
 using Poliedro.Billing.Domain.Billing;
 using Poliedro.Billing.Domain.Billing.Ports;
 using Poliedro.Billing.Domain.Client.DomainService;
 using Poliedro.Billing.Domain.CompanyProvider.DomainService;
+using Poliedro.Billing.Domain.CompanyProvider.Entities;
 using Poliedro.Billing.Domain.CompanyProvider.Enums;
 using Poliedro.Billing.Domain.Resolution.DomainService;
 using Poliedro.Billing.Domain.Resolution.Entities;
@@ -20,6 +22,7 @@ public class CreateBillingHandler(
     IClientGetByIdService _clientGetByIdService,
     IBillingLicenseAuthorizer _licenseAuthorizer,
     IEmissionFailureRepository _emissionFailures,
+    IBillingEmissionRepository _emissions,
     IMapper _mapper
     ) : IRequestHandler<CreateBillingCommand, CreateBillingCommandResult>
 {
@@ -82,6 +85,8 @@ public class CreateBillingHandler(
             companyProvider,
             cancellationToken);
 
+        await RecordEmissionsAsync(result, companyProvider, resolutionEntity, cancellationToken);
+
         var results = result.Results
             .Select(item => new Dtos.CreateBillingResultDTO
             {
@@ -98,6 +103,55 @@ public class CreateBillingHandler(
 
         return CreateBillingCommandResult.Ok(results);
 
+    }
+
+    /// <summary>
+    /// Persiste todas las emisiones (exitosas y fallidas) en la base central.
+    /// Un fallo de persistencia no debe alterar el resultado de la emisión:
+    /// la factura ya pudo haberse emitido en el proveedor.
+    /// </summary>
+    private async Task RecordEmissionsAsync(
+        ProviderBillingResult result,
+        CompanyProviderEntity companyProvider,
+        DianResolutionEntity resolution,
+        CancellationToken cancellationToken)
+    {
+        var emissions = result.Results
+            .Select(item => new BillingEmission
+            {
+                CompanyId = companyProvider.CompanyId,
+                CompanyProviderId = companyProvider.CompanyProviderId,
+                ProviderId = companyProvider.ProviderId,
+                ResolutionId = resolution.ResolutionId,
+                DocumentType = resolution.ResolutionType.ToString(),
+                Prefix = resolution.Prefix ?? "",
+                PosNumber = item.PosNumber ?? item.InvoiceNumber ?? "",
+                Consecutive = item.Consecutive,
+                DocumentKey = item.DocumentKey,
+                QrCode = item.QrCode,
+                Success = item.Success,
+                Message = item.Message,
+                ProviderCode = item.ProviderCode,
+                RawResponse = item.RawResponse,
+                EmittedAt = DateTime.UtcNow
+            })
+            .ToList();
+
+        if (emissions.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await _emissions.RecordAsync(emissions, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "No se pudo guardar el registro de emisiones para la resolución {ResolutionId}.",
+                resolution.ResolutionId);
+        }
     }
 
         public Task RecordFailureAsync(int companyId, string? clientName, DianResolutionEntity resolution,

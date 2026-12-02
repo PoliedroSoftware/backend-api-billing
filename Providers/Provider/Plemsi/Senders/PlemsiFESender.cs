@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Poliedro.Billing.Application.Billing.Ports;
 using Poliedro.Billing.Application.Billing.Ports.Providers.Plemsi;
 using Poliedro.Billing.Domain.CompanyProvider.Entities;
@@ -77,7 +78,8 @@ public class PlemsiFESender : ISenderPlemsi
                 {
                     InvoiceNumber = ExtractInvoiceNumber(invoice),
                     Success = false,
-                    Message = $"Error HTTP {response.StatusCode}: {responseContent}"
+                    Message = $"Error HTTP {response.StatusCode}: {responseContent}",
+                    RawResponse = responseContent
                 };
             }
 
@@ -103,8 +105,7 @@ public class PlemsiFESender : ISenderPlemsi
     {
         try
         {
-            var responses = JsonConvert.DeserializeObject<List<dynamic>>(responseContent);
-            var response = responses?.FirstOrDefault();
+            var response = JsonConvert.DeserializeObject<PlemsiEmissionResponse>(responseContent);
 
             if (response is null)
             {
@@ -113,22 +114,24 @@ public class PlemsiFESender : ISenderPlemsi
                 {
                     InvoiceNumber = ExtractInvoiceNumber(invoice),
                     Success = false,
-                    Message = "Respuesta desconocida de Plemsi"
+                    Message = "Respuesta desconocida de Plemsi",
+                    RawResponse = responseContent
                 };
             }
 
-            bool success = response["success"] ?? false;
-            string? cufe = response["cufe"]?.ToString();
-            string? uuid = response["uuid"]?.ToString();
-            string? errorMsg = response["message_error"]?.ToString();
+            var errorMsg = ExtractError(response.Er) ?? response.Info;
 
             return new BillingResultItem
             {
                 InvoiceNumber = ExtractInvoiceNumber(invoice),
-                Success = success,
-                Message = success
-                    ? $"CUFE: {cufe}, UUID: {uuid}"
-                    : errorMsg ?? "Error desconocido de Plemsi"
+                Success = response.Success,
+                Message = response.Success
+                    ? $"CUDE: {response.Data?.Cude}, QR: {response.Data?.QrCode}"
+                    : errorMsg ?? "Error desconocido de Plemsi",
+                DocumentKey = response.Data?.Cude,
+                QrCode = response.Data?.QrCode,
+                ProviderCode = response.Code,
+                RawResponse = responseContent
             };
         }
         catch (Exception ex)
@@ -139,9 +142,42 @@ public class PlemsiFESender : ISenderPlemsi
             {
                 InvoiceNumber = ExtractInvoiceNumber(invoice),
                 Success = false,
-                Message = $"Error procesando respuesta: {ex.Message}"
+                Message = $"Error procesando respuesta: {ex.Message}",
+                RawResponse = responseContent
             };
         }
+    }
+
+    /// <summary>
+    /// Extrae el mensaje de error de la respuesta de Plemsi, sin importar
+    /// si llega como objeto, lista o texto.
+    /// </summary>
+    private static string? ExtractError(JToken? error)
+    {
+        if (error is null || error.Type == JTokenType.Null || error.Type == JTokenType.Undefined)
+        {
+            return null;
+        }
+
+        if (error is JObject errorObject)
+        {
+            return errorObject["message_error"]?.ToString()
+                ?? errorObject["message"]?.ToString()
+                ?? errorObject["error"]?.ToString()
+                ?? errorObject.ToString(Formatting.None);
+        }
+
+        if (error is JArray errorArray)
+        {
+            var messages = errorArray
+                .Select(item => item.ToString(Formatting.None))
+                .Where(message => !string.IsNullOrWhiteSpace(message))
+                .ToList();
+
+            return messages.Count > 0 ? string.Join("; ", messages) : null;
+        }
+
+        return error.ToString();
     }
 
     /// <summary>
@@ -158,5 +194,35 @@ public class PlemsiFESender : ISenderPlemsi
         {
             return "Desconocido";
         }
+    }
+
+    private sealed class PlemsiEmissionResponse
+    {
+        [JsonProperty("code")]
+        public int Code { get; set; }
+
+        [JsonProperty("success")]
+        public bool Success { get; set; }
+
+        [JsonProperty("info")]
+        public string? Info { get; set; }
+
+        [JsonProperty("data")]
+        public PlemsiEmissionData? Data { get; set; }
+
+        [JsonProperty("ER")]
+        public JToken? Er { get; set; }
+    }
+
+    private sealed class PlemsiEmissionData
+    {
+        [JsonProperty("cude")]
+        public string? Cude { get; set; }
+
+        [JsonProperty("QRCode")]
+        public string? QrCode { get; set; }
+
+        [JsonProperty("techProviderDefaultFootNote")]
+        public string? FootNote { get; set; }
     }
 }
