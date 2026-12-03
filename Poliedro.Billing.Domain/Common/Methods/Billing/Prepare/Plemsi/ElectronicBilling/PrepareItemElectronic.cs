@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi.TypeTax;
 using Poliedro.Billing.Domain.Billing.Ports;
 using Poliedro.Billing.Domain.FERetail.Entity;
@@ -95,7 +95,10 @@ namespace Poliedro.Billing.Domain.Common.Methods.Billing.Prepare.Plemsi.Electron
                     });
                 }
 
-                List<TaxTotalEntity> taxTotals = BuildTaxTotals(item, netAmount);
+                List<TaxTotalEntity> taxTotals = item.WithHoldingTaxTotal is { Count: > 0 }
+                    && item.TaxTotals is null or { Count: 0 }
+                    ? []
+                    : BuildTaxTotals(item, netAmount);
 
                 var itemInvoice = Clone(item);
 
@@ -105,7 +108,7 @@ namespace Poliedro.Billing.Domain.Common.Methods.Billing.Prepare.Plemsi.Electron
                 itemInvoice.FreeOfChargeIndicator = false;
                 itemInvoice.AllowanceCharges = allowanceCharges;
                 itemInvoice.TaxTotals = taxTotals;
-                itemInvoice.WithHoldingTaxTotal = new();
+                itemInvoice.WithHoldingTaxTotal = item.WithHoldingTaxTotal ?? [];
                 itemInvoice.Description = BuildDescription(item.Description, taxTotals);
                 itemInvoice.Notes = string.IsNullOrWhiteSpace(item.Notes) ? DefaultNote : item.Notes;
                 itemInvoice.TypeItemIdentificationId = ItemIdentificationId;

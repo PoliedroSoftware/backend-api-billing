@@ -8,12 +8,12 @@ public class WIthHoldingTaxTotalEntity
     public int TaxId { get; set; }
 
     [JsonPropertyName("percent")]
-    public int Percent { get; set; }
+    public double Percent { get; set; }
 
     [JsonPropertyName("tax_amount")]
-    public int TaxAmount { get; set; }
+    public double TaxAmount { get; set; }
 
     [JsonPropertyName("taxable_amount")]
-    public int TaxableAmount { get; set; }
+    public double TaxableAmount { get; set; }
 
 }

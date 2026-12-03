@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Microsoft.Extensions.Configuration;
 using Poliedro.Billing.Domain.Billing;
 using Poliedro.Billing.Domain.Billing.Ports;
@@ -82,6 +82,18 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
                     double invoiceTaxExclusiveTotal = invoiceBaseTotal;
                     double totalTaxes = invoice.ItemElectronicEntity.Sum(i => (double)(i.TaxTotals?.Sum(t => (double)t.TaxAmount) ?? 0.0));
                     double invoiceTaxInclusiveTotal = invoiceBaseTotal + totalTaxes;
+                    var withholdings = invoice.AllHoldingsTaxTotalEntity is { Count: > 0 }
+                        ? invoice.AllHoldingsTaxTotalEntity
+                        : invoice.ItemElectronicEntity
+                            .SelectMany(i => i.WithHoldingTaxTotal ?? [])
+                            .GroupBy(t => (t.TaxId, t.Percent))
+                            .Select(group => new AllHoldingsTaxTotalEntity
+                            {
+                                TaxId = group.Key.TaxId,
+                                Percent = group.Key.Percent,
+                                TaxAmount = Math.Round(group.Sum(t => t.TaxAmount), 2, MidpointRounding.AwayFromZero),
+                                TaxableAmount = Math.Round(group.Sum(t => t.TaxableAmount), 2, MidpointRounding.AwayFromZero)
+                            }).ToList();
 
 
                     if (globalDiscount > 0)
@@ -94,6 +106,10 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
 
 
                     double totalToPay = invoiceTaxInclusiveTotal - globalDiscount;
+                    // DIAN's PayableAmount stays gross. The settlement amount is net of withholding.
+                    double finalTotalToPay = withholdings.Any(t => t.TaxAmount != 0)
+                        ? Math.Round(totalToPay - withholdings.Sum(t => t.TaxAmount), 2, MidpointRounding.AwayFromZero)
+                        : totalToPay;
 
                     allowanceTotal = allowanceTotal;
 
@@ -115,7 +131,7 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
                     invoice.InvoiceTaxExclusiveTotal = invoiceTaxExclusiveTotal;
                     invoice.InvoiceTaxInclusiveTotal = invoiceTaxInclusiveTotal;
                     invoice.TotalToPay = totalToPay;
-                    invoice.FinalTotalToPay = totalToPay;
+                    invoice.FinalTotalToPay = finalTotalToPay;
 
 
                     int invoiceNumber = invoiceCounter++;
@@ -227,7 +243,7 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
                         totalToPay = totalToPay,
 
                         allTaxTotals = invoice.AllTaxTotalEntity,
-                        allHoldingsTaxTotals = new List<AllHoldingsTaxTotalEntity> {
+                        allHoldingsTaxTotals = withholdings.Count > 0 ? withholdings : new List<AllHoldingsTaxTotalEntity> {
                             new AllHoldingsTaxTotalEntity {
                                 TaxId = 6,
                                 TaxAmount = 0,
@@ -236,7 +252,7 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
                             }
                         },
                         customSubtotals = [],
-                        finalTotalToPay = totalToPay
+                        finalTotalToPay = finalTotalToPay
                     };
 
                     var dto = _mapper.Map<SenderRequestFEDTO>(data);
