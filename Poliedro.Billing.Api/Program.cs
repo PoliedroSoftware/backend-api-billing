@@ -215,6 +215,7 @@ app.MapBillingAdministration();
 
 apiV1.MapGroup("/billing").MapBillingEndpoints();
 var clientEndpoints = apiV1.MapGroup("/client").MapClientEndpoints();
+apiV1.MapGroup("/client").MapClientEmissionEndpoints();
 var resolutionEndpoints = apiV1.MapGroup("/dianresolution").MapDianResolutionEndpoints();
 apiV1.MapGroup("/Controllers/v1/FERetail").MapFERetailEndpoints();
 apiV1.MapGroup("/getinvoice").MapGetInvoiceEndpoints();

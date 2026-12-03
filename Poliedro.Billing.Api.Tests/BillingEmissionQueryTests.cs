@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Poliedro.Billing.Api.Administration;
+using Poliedro.Billing.Api.Endpoints.v1.Client;
 using Poliedro.Billing.Domain.Billing;
 using Poliedro.Billing.Domain.Client.Entities;
 using Poliedro.Billing.Infraestructure.Persistence.Mysql.Context;
@@ -16,8 +16,6 @@ namespace Poliedro.Billing.Api.Tests;
 
 public class BillingEmissionQueryTests
 {
-    private const string AdminKey = "tttttttttttttttttttttttttttttttttttttttt";
-
     [Fact]
     public async Task EmissionsEndpointFiltersByClientAndHidesRawResponseByDefault()
     {
@@ -26,15 +24,9 @@ public class BillingEmissionQueryTests
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
         builder.WebHost.UseTestServer();
-        builder.Services.Configure<BillingAdministrationOptions>(options =>
-        {
-            options.Enabled = true;
-            options.ApiKey = AdminKey;
-            options.LicenseUrl = "http://localhost/poliedro_billing/authorize/test?db=test";
-        });
         builder.Services.AddDbContext<DataBaseContext>(options => options.UseSqlite(connection));
         await using var app = builder.Build();
-        app.MapBillingAdministration();
+        app.MapGroup("/api/v1/client").MapClientEmissionEndpoints();
         using (var scope = app.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<DataBaseContext>();
@@ -52,16 +44,12 @@ public class BillingEmissionQueryTests
         await app.StartAsync();
         var http = app.GetTestClient();
 
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await http.GetAsync("/api/v1/admin/clients/1/emissions")).StatusCode);
-
-        http.DefaultRequestHeaders.Add("X-Billing-Admin-Key", AdminKey);
         Assert.Equal(HttpStatusCode.NotFound,
-            (await http.GetAsync("/api/v1/admin/clients/999/emissions")).StatusCode);
+            (await http.GetAsync("/api/v1/client/999/emissions")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
-            (await http.GetAsync("/api/v1/admin/clients/1/emissions?from=2026-12-03&to=2026-12-01")).StatusCode);
+            (await http.GetAsync("/api/v1/client/1/emissions?from=2026-12-03&to=2026-12-01")).StatusCode);
 
-        var all = await JsonAsync(http, "/api/v1/admin/clients/1/emissions");
+        var all = await JsonAsync(http, "/api/v1/client/1/emissions");
         Assert.Equal(1, all.GetProperty("companyId").GetInt32());
         Assert.Equal(2, all.GetProperty("count").GetInt32());
         var rows = all.GetProperty("emissions");
@@ -69,17 +57,17 @@ public class BillingEmissionQueryTests
         Assert.Equal("3703", rows[1].GetProperty("posNumber").GetString());
         Assert.False(rows[0].TryGetProperty("rawResponse", out _));
 
-        var withRaw = await JsonAsync(http, "/api/v1/admin/clients/1/emissions?includeRaw=true&limit=1");
+        var withRaw = await JsonAsync(http, "/api/v1/client/1/emissions?includeRaw=true&limit=1");
         Assert.Equal(1, withRaw.GetProperty("count").GetInt32());
         Assert.Equal("{\"success\":false}",
             withRaw.GetProperty("emissions")[0].GetProperty("rawResponse").GetString());
 
-        var byResolution = await JsonAsync(http, "/api/v1/admin/clients/1/emissions?resolutionId=1");
+        var byResolution = await JsonAsync(http, "/api/v1/client/1/emissions?resolutionId=1");
         Assert.Equal(1, byResolution.GetProperty("count").GetInt32());
         Assert.Equal("3703", byResolution.GetProperty("emissions")[0].GetProperty("posNumber").GetString());
 
         var byDate = await JsonAsync(http,
-            "/api/v1/admin/clients/1/emissions?from=2026-12-02T00:00:00Z&to=2026-12-03T00:00:00Z");
+            "/api/v1/client/1/emissions?from=2026-12-02T00:00:00Z&to=2026-12-03T00:00:00Z");
         Assert.Equal(1, byDate.GetProperty("count").GetInt32());
         Assert.Equal("3704", byDate.GetProperty("emissions")[0].GetProperty("posNumber").GetString());
 

@@ -1,5 +1,4 @@
 using System.Data;
-using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Mvc;
@@ -46,7 +45,6 @@ public static class BillingAdministrationEndpoints
                 .ToListAsync(ct);
             return Results.Ok(new { companyId = id, count = rows.Count, failures = rows });
         });
-        group.MapGet("/clients/{id:int}/emissions", GetEmissions);
         group.MapPost("/providers", UpsertProvider);
         group.MapGet("/automation/resolutions", async (DataBaseContext db, CancellationToken ct) =>
             await AutomationCandidates(db).ToListAsync(ct));
@@ -66,37 +64,6 @@ public static class BillingAdministrationEndpoints
             return Results.Ok(new { client.CompanyId, client.Active });
         });
     }
-
-    private static async Task<IResult> GetEmissions(int id, int? resolutionId, DateTime? from, DateTime? to,
-        int? limit, bool? includeRaw, DataBaseContext db, CancellationToken ct)
-    {
-        if (!await db.ClientBillingElectronic.AsNoTracking().AnyAsync(c => c.CompanyId == id, ct))
-            return Results.NotFound();
-        if (from.HasValue && to.HasValue && from > to)
-            return Results.BadRequest(new { message = "El rango de fechas es inválido." });
-
-        var take = Math.Clamp(limit ?? 100, 1, 500);
-        var query = db.BillingEmissions.AsNoTracking().Where(e => e.CompanyId == id);
-        if (resolutionId.HasValue) query = query.Where(e => e.ResolutionId == resolutionId.Value);
-        if (from.HasValue) query = query.Where(e => e.EmittedAt >= from.Value);
-        if (to.HasValue) query = query.Where(e => e.EmittedAt <= to.Value);
-
-        var rows = await query
-            .OrderByDescending(e => e.EmittedAt).ThenByDescending(e => e.Id).Take(take)
-            .Select(e => new EmissionResponse(
-                e.Id, e.ResolutionId, e.DocumentType, e.Prefix, e.PosNumber, e.Consecutive,
-                e.DocumentKey, e.QrCode, e.Success, e.Message, e.ProviderId, e.ProviderCode,
-                e.EmittedAt, includeRaw == true ? e.RawResponse : null))
-            .ToListAsync(ct);
-        return Results.Ok(new { companyId = id, count = rows.Count, emissions = rows });
-    }
-
-    // RawResponse se omite del JSON salvo petición explícita: es pesado y contiene datos del comprador.
-    public sealed record EmissionResponse(
-        long Id, int ResolutionId, string DocumentType, string Prefix, string PosNumber,
-        string? Consecutive, string? DocumentKey, string? QrCode, bool Success, string? Message,
-        int ProviderId, int? ProviderCode, DateTime EmittedAt,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RawResponse);
 
     // Stable NIT identity and a serializable transaction make a lost-response retry safe.
     private static async Task<IResult> UpsertClient(ClientInput input, DataBaseContext db, CancellationToken ct)
