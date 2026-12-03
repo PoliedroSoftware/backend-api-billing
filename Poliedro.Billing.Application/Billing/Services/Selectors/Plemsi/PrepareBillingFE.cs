@@ -79,7 +79,6 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
                     double globalDiscount = invoice.DiscountAmountByInvoice > 0 ? (double)invoice.DiscountAmountByInvoice : 0;
                     double invoiceBaseTotal = invoice.ItemElectronicEntity.Sum(i => (double)i.LineExtensionAmount);
                     double allowanceTotal = 0;
-                    double invoiceTaxExclusiveTotal = invoiceBaseTotal;
                     double totalTaxes = Math.Round(invoice.ItemElectronicEntity.Sum(i => (double)(i.TaxTotals?.Sum(t => (double)t.TaxAmount) ?? 0.0)), 2, MidpointRounding.AwayFromZero);
                     var withholdings = invoice.AllHoldingsTaxTotalEntity is { Count: > 0 }
                         ? invoice.AllHoldingsTaxTotalEntity
@@ -105,9 +104,15 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
                     invoiceBaseTotal = Math.Round(invoiceBaseTotal, 2, MidpointRounding.AwayFromZero);
 
 
+                    bool hasWithholdings = withholdings.Any(t => t.TaxAmount != 0);
+                    // FAU04 compares the tax base with line TaxSubtotals, excluding withholdings.
+                    double invoiceTaxExclusiveTotal = hasWithholdings
+                        ? Math.Round(invoice.ItemElectronicEntity.Sum(item =>
+                            item.TaxTotals?.Sum(tax => tax.TaxableAmount) ?? 0), 2, MidpointRounding.AwayFromZero)
+                        : invoiceBaseTotal;
                     double totalToPay = invoiceTaxInclusiveTotal - Math.Round(globalDiscount, 2);
                     // DIAN's PayableAmount stays gross. The settlement amount is net of withholding.
-                    double finalTotalToPay = withholdings.Any(t => t.TaxAmount != 0)
+                    double finalTotalToPay = hasWithholdings
                         ? Math.Round(totalToPay - withholdings.Sum(t => t.TaxAmount), 2, MidpointRounding.AwayFromZero)
                         : totalToPay;
 
@@ -238,7 +243,7 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
 
                         allowanceTotal = allowanceTotal,
                         invoiceBaseTotal = invoiceBaseTotal,
-                        invoiceTaxExclusiveTotal = Math.Round(invoiceTaxExclusiveTotal, 1),
+                        invoiceTaxExclusiveTotal = hasWithholdings ? invoiceTaxExclusiveTotal : Math.Round(invoiceTaxExclusiveTotal, 1),
                         invoiceTaxInclusiveTotal = invoiceTaxInclusiveTotal,
                         totalToPay = totalToPay,
 
