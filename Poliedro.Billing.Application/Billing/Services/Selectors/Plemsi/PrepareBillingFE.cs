@@ -1,4 +1,4 @@
-using AutoMapper;
+﻿using AutoMapper;
 using Microsoft.Extensions.Configuration;
 using Poliedro.Billing.Domain.Billing;
 using Poliedro.Billing.Domain.Billing.Ports;
@@ -79,7 +79,6 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
                     double globalDiscount = invoice.DiscountAmountByInvoice > 0 ? (double)invoice.DiscountAmountByInvoice : 0;
                     double invoiceBaseTotal = invoice.ItemElectronicEntity.Sum(i => (double)i.LineExtensionAmount);
                     double allowanceTotal = 0;
-                    double invoiceTaxExclusiveTotal = invoiceBaseTotal;
                     double totalTaxes = invoice.ItemElectronicEntity.Sum(i => (double)(i.TaxTotals?.Sum(t => (double)t.TaxAmount) ?? 0.0));
                     double invoiceTaxInclusiveTotal = invoiceBaseTotal + totalTaxes;
                     var withholdings = invoice.AllHoldingsTaxTotalEntity is { Count: > 0 }
@@ -105,9 +104,15 @@ namespace Poliedro.Billing.Application.Billing.Services.Selectors.Plemsi
                     invoiceBaseTotal = invoiceBaseTotal;
 
 
+                    bool hasWithholdings = withholdings.Any(t => t.TaxAmount != 0);
+                    // FAU04 compares the tax base with line TaxSubtotals, excluding withholdings.
+                    double invoiceTaxExclusiveTotal = hasWithholdings
+                        ? Math.Round(invoice.ItemElectronicEntity.Sum(item =>
+                            item.TaxTotals?.Sum(tax => tax.TaxableAmount) ?? 0), 2, MidpointRounding.AwayFromZero)
+                        : invoiceBaseTotal;
                     double totalToPay = invoiceTaxInclusiveTotal - globalDiscount;
                     // DIAN's PayableAmount stays gross. The settlement amount is net of withholding.
-                    double finalTotalToPay = withholdings.Any(t => t.TaxAmount != 0)
+                    double finalTotalToPay = hasWithholdings
                         ? Math.Round(totalToPay - withholdings.Sum(t => t.TaxAmount), 2, MidpointRounding.AwayFromZero)
                         : totalToPay;
 

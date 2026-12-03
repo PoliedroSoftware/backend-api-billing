@@ -1,10 +1,12 @@
 using Microsoft.Extensions.Configuration;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Poliedro.Billing.Domain.Billing.Ports;
 using Poliedro.Billing.Domain.Common.Methods.Billing.Sender.Plemsi;
 using Poliedro.Billing.Domain.FERetail.Entity;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Poliedro.Billing.Infraestructure.External.Plemsi.Adapter.Billing.Selectors.Plemsi;
 public class BillingSenderFE(
@@ -50,7 +52,11 @@ public class BillingSenderFE(
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    Console.WriteLine($"[ERROR] Envio fallido. Status: {response.StatusCode}. Contenido: {content}");
+                    var rejection = ReadDianRejection(content);
+                    if (rejection is not null)
+                        responses.Add(rejection);
+                    else
+                        Console.WriteLine($"[ERROR] Envio FE fallido. HTTP {(int)response.StatusCode}.");
                     continue;
                 }
 
@@ -71,6 +77,35 @@ public class BillingSenderFE(
         }
         return responses;
 
+    }
+
+    private static ApiResponseFERetailPos? ReadDianRejection(string content)
+    {
+        JObject body;
+        try
+        {
+            body = JObject.Parse(content);
+        }
+        catch (JsonReaderException)
+        {
+            return null;
+        }
+
+        if (body["data"] is not JObject data ||
+            data["IsValid"]?.ToString().Equals("false", StringComparison.OrdinalIgnoreCase) != true ||
+            data["StatusCode"]?.ToString() != "99")
+            return null;
+
+        var rules = Regex.Matches(data["ErrorMessage"]?.ToString() ?? "",
+                @"Regla:\s*([A-Z]{3}\d{2}[a-z]?),\s*Rechazo:")
+            .Select(match => match.Groups[1].Value).Distinct().Take(10).ToArray();
+        return new ApiResponseFERetailPos
+        {
+            Code = 99,
+            Success = false,
+            Info = rules.Length == 0 ? "La DIAN rechazó el documento por errores de validación."
+                : $"La DIAN rechazó el documento. Reglas: {string.Join(", ", rules)}."
+        };
     }
 
 }

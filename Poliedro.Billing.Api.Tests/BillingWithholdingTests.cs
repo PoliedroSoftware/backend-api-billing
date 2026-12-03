@@ -40,6 +40,9 @@ public class BillingWithholdingTests
             new CompanyProviderEntity(), CancellationToken.None));
         var output = Assert.IsType<SenderRequestFEDTO>(result.Output);
         Assert.Equal(936000, output.totalToPay);
+        Assert.Equal(936000, output.invoiceBaseTotal);
+        Assert.Equal(936000, output.invoiceTaxInclusiveTotal);
+        Assert.Equal(withheld ? 0 : 936000, output.invoiceTaxExclusiveTotal);
         Assert.Equal(withheld ? 912600 : 936000, output.finalTotalToPay);
         var summary = Assert.Single(output.allHoldingsTaxTotals!);
         Assert.Equal(6, summary.tax_id);
@@ -56,7 +59,7 @@ public class BillingWithholdingTests
         else
         {
             Assert.Empty(line.with_holding_tax_total!);
-            Assert.Equal(1, Assert.Single(line.tax_totals!).tax_id);
+            Assert.Equal(19, Assert.Single(line.tax_totals!).tax_id);
         }
     }
 
