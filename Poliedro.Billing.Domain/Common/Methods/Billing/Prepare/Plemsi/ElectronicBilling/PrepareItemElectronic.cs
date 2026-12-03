@@ -102,8 +102,8 @@ namespace Poliedro.Billing.Domain.Common.Methods.Billing.Prepare.Plemsi.Electron
                     InvoicedQuantity = item.InvoicedQuantity,
                     FreeOfChargeIndicator  = false,
                     AllowanceCharges = allowanceCharges,
-                    TaxTotals = taxTotals,
-                    WithHoldingTaxTotal = [],
+                    TaxTotals = item.WithHoldingTaxTotal is { Count: > 0 } ? item.TaxTotals ?? [] : taxTotals,
+                    WithHoldingTaxTotal = item.WithHoldingTaxTotal ?? [],
                     Description = $"{item.Description} {(item.TaxTotals?.FirstOrDefault()?.TaxAmount > 0 ? $"IVA {item.TaxTotals?.FirstOrDefault()?.TaxAmount}" : "")}",
                     Notes = string.IsNullOrWhiteSpace(item.Notes)
                     ? "Description"
