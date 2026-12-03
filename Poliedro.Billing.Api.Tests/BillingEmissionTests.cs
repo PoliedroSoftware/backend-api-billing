@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Poliedro.Billing.Application.Billing.AutoMappers;
 using Poliedro.Billing.Application.Billing.Commands.CreateBilling;
 using Poliedro.Billing.Application.Billing.Dtos;
+using Poliedro.Billing.Application.Billing.Idempotency;
 using Poliedro.Billing.Application.Billing.Ports;
 using Poliedro.Billing.Application.Billing.Ports.Providers;
 using Poliedro.Billing.Domain.Billing;
@@ -156,7 +157,27 @@ public class BillingEmissionTests
             new LicenseAuthorizer(),
             new NoopFailureRepository(),
             emissions,
+            new NoopEmissionStateRepository(),
+            new NoopBillingLock(),
             Mapper);
+
+    private sealed class NoopEmissionStateRepository : IBillingEmissionStateRepository
+    {
+        public Task<BillingEmissionState?> GetByKeyAsync(string idempotencyKey, CancellationToken cancellationToken)
+            => Task.FromResult<BillingEmissionState?>(null);
+
+        public Task<bool> TryReserveAsync(BillingEmissionState state, CancellationToken cancellationToken)
+            => Task.FromResult(true);
+
+        public Task CompleteAsync(string idempotencyKey, BillingEmissionOutcome outcome, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public Task<bool> TryMarkStaleAsync(string idempotencyKey, DateTime cutoffUtc, CancellationToken cancellationToken)
+            => Task.FromResult(false);
+
+        public Task<bool> TryReopenAsync(string idempotencyKey, string requestHash, CancellationToken cancellationToken)
+            => Task.FromResult(false);
+    }
 
     private sealed class CapturingEmissionRepository : IBillingEmissionRepository
     {

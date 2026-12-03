@@ -1,7 +1,9 @@
 using AutoMapper;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Poliedro.Billing.Application.Billing.AutoMappers;
+using Poliedro.Billing.Application.Billing.Idempotency;
 using Poliedro.Billing.Application.Client.AutoMappers;
 using Poliedro.Billing.Application.Common.Behaviors;
 using Poliedro.Billing.Application.CompanyProvider.AutoMappers;
@@ -44,6 +46,9 @@ public static class DependencyInjectionService
             typeof(IPipelineBehavior<,>),
             typeof(ValidationBehaviour<,>)
         );
+
+        // Fase 1: sin Redis; la unicidad en MySQL garantiza la idempotencia.
+        services.TryAddSingleton<IBillingLock, NoopBillingLock>();
 
         return services;
     }

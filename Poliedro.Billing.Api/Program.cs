@@ -169,6 +169,34 @@ await using (var schemaScope = app.Services.CreateAsyncScope())
             INDEX ix_billing_emission_resolution_consecutive (resolution_id, consecutive)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """);
+
+    await database.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS billing_emission_state (
+            id BIGINT NOT NULL AUTO_INCREMENT,
+            idempotency_key CHAR(64) NOT NULL,
+            company_id INT NOT NULL,
+            company_provider_id INT NOT NULL,
+            provider_id INT NOT NULL,
+            resolution_id INT NOT NULL,
+            document_type VARCHAR(20) NOT NULL,
+            prefix VARCHAR(30) NOT NULL,
+            client_number VARCHAR(100) NOT NULL,
+            request_hash CHAR(64) NOT NULL,
+            status VARCHAR(20) NOT NULL,
+            attempt_count INT NOT NULL DEFAULT 1,
+            consecutive VARCHAR(50) NULL,
+            document_key VARCHAR(200) NULL,
+            qr_code TEXT NULL,
+            provider_code INT NULL,
+            message VARCHAR(2000) NULL,
+            raw_response MEDIUMTEXT NULL,
+            created_at DATETIME(6) NOT NULL,
+            updated_at DATETIME(6) NOT NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_billing_emission_state_key (idempotency_key),
+            INDEX ix_billing_emission_state_company_status (company_id, status, updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """);
 }
 
 // Observability: Prometheus HTTP metrics middleware

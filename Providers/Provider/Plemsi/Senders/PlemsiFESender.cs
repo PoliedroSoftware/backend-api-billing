@@ -74,12 +74,16 @@ public class PlemsiFESender : ISenderPlemsi
                 _logger.LogWarning("Respuesta fallida de Plemsi FE. Status: {Status}. Contenido: {Content}",
                     response.StatusCode, responseContent);
 
+                var statusCode = (int)response.StatusCode;
+                var ambiguous = statusCode is 408 or 429 || statusCode >= 500;
+
                 return new BillingResultItem
                 {
                     InvoiceNumber = ExtractInvoiceNumber(invoice),
                     Success = false,
                     Message = $"Error HTTP {response.StatusCode}: {responseContent}",
-                    RawResponse = responseContent
+                    RawResponse = responseContent,
+                    IsAmbiguous = ambiguous
                 };
             }
 
@@ -93,7 +97,8 @@ public class PlemsiFESender : ISenderPlemsi
             {
                 InvoiceNumber = ExtractInvoiceNumber(invoice),
                 Success = false,
-                Message = $"Error de conexión: {ex.Message}"
+                Message = $"Error de conexión: {ex.Message}",
+                IsAmbiguous = true
             };
         }
     }
@@ -115,7 +120,8 @@ public class PlemsiFESender : ISenderPlemsi
                     InvoiceNumber = ExtractInvoiceNumber(invoice),
                     Success = false,
                     Message = "Respuesta desconocida de Plemsi",
-                    RawResponse = responseContent
+                    RawResponse = responseContent,
+                    IsAmbiguous = true
                 };
             }
 
@@ -143,7 +149,8 @@ public class PlemsiFESender : ISenderPlemsi
                 InvoiceNumber = ExtractInvoiceNumber(invoice),
                 Success = false,
                 Message = $"Error procesando respuesta: {ex.Message}",
-                RawResponse = responseContent
+                RawResponse = responseContent,
+                IsAmbiguous = true
             };
         }
     }

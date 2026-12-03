@@ -16,4 +16,7 @@ public record CreateBillingCommandResult(
 
     public static CreateBillingCommandResult NotFound(string message)
         => new(false, 404, message, null);
+
+    public static CreateBillingCommandResult Conflict(IEnumerable<CreateBillingResultDTO> results)
+        => new(false, 409, "Una o más facturas requieren revisión.", results);
 }

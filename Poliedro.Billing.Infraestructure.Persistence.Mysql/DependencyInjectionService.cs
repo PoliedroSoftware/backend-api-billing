@@ -47,6 +47,7 @@ public static class DependencyInjectionService
         ));
         services.AddScoped<IEmissionFailureRepository, EmissionFailureRepository>();
         services.AddScoped<IBillingEmissionRepository, BillingEmissionRepository>();
+        services.AddScoped<IBillingEmissionStateRepository, BillingEmissionStateRepository>();
         
         // Client services - specialized implementations
         services.AddScoped<IClientExistsService, ClientExistsService>();
